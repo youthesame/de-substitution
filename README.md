@@ -1,46 +1,54 @@
 # de-substitution
 
-A client-side browser tool for removing a terminal substituent from an organic molecular-crystal CIF, capping the cut bond with hydrogen, and exporting the edited structure as an explicit P1 CIF.
+A small client-side browser tool for editing organic molecular-crystal CIF files.
 
 **Live site:** https://youthesame.github.io/de-substitution/
 
-## What it does
+## Use
 
-- Opens a local `.cif` file or the bundled COD 1505994 example.
-- Parses CIF 1.1 atom sites, unit-cell parameters, symmetry operations, and geometry-bond loops.
-- Expands the asymmetric unit into explicit unit-cell atoms.
-- Displays the structure with 3Dmol.js.
-- Lets the user choose an atom and one of its bonded neighbors.
-- Removes the connected branch on the chosen side of that bond.
-- Adds one hydrogen along the original cut-bond direction.
-- Exports a minimal, explicit P1 CIF while preserving the original unit cell.
+1. Open a local `.cif` file or load the COD 1505994 sample.
+2. Click atoms in the 3D viewer to select or deselect them.
+3. Press **Delete** to remove all selected atoms.
+4. Atoms left at the cut boundary are selected automatically. Press **Add H** to add one hydrogen to each selected atom.
+5. Press **Export P1 CIF** to download the current structure.
 
-All processing stays in the browser. Files are not uploaded to a server, and the project contains no analytics or telemetry.
+The keyboard **Delete** or **Backspace** key also removes selected atoms. **Escape** clears the selection.
 
-## Supported editing scope
+All processing stays in the browser. Files are not uploaded, and the project contains no analytics or telemetry.
 
-The first release deliberately supports a conservative subset of molecular-crystal CIFs:
+## Behavior
 
-- ordered structures with occupancy 1;
+- CIF 1.1 atom sites, unit-cell parameters, symmetry operations, and geometry-bond loops are parsed with `@ccp-nc/crystcif-parse`.
+- The asymmetric unit is expanded to explicit unit-cell atoms.
+- `_geom_bond` records are preferred; missing bonds may be inferred from covalent radii.
+- When selected atoms are deleted, the original directions of broken bonds are remembered.
+- **Add H** uses a remembered broken-bond direction when available. Otherwise, it places H away from the selected atom's existing neighbors.
+- The output keeps the original unit cell and writes all remaining atoms explicitly in space group P1.
+
+Added hydrogen coordinates are geometric and are not energy-minimized. Optimize the exported structure with an appropriate computational chemistry workflow before scientific use.
+
+## Supported scope
+
+Editing is limited to ordered molecular crystals with:
+
+- occupancy 1;
 - H, C, N, O, S, F, Cl, Br, and I;
-- a connected terminal substituent attached through one supported single-like bond;
-- hydrogen capping on C, N, O, or S.
+- non-polymeric molecular connectivity;
+- hydrogen addition to C, N, O, or S.
 
-The app rejects ring cuts, partial occupancy, disorder, unsupported elements, periodic polymeric connectivity, and boundary bonds outside conservative single-bond distance ranges. Bonds absent from `_geom_bond` may be inferred from covalent radii and are marked as inferred in the interface.
+Partial occupancy, disorder, unsupported elements, and periodic polymeric connectivity are displayed when possible but are not editable or exportable.
 
 For browser responsiveness, input is limited to 8 MiB, 2,000 source atom sites, 192 explicit symmetry operations, and 5,000 expanded atoms. Distance-based bond inference is skipped above 1,200 expanded atoms.
-
-This is a structural editing aid, not a geometry optimizer. Added hydrogen coordinates are geometric and should be optimized with an appropriate computational chemistry workflow before scientific use.
 
 ## Output
 
 The downloaded CIF:
 
-- keeps the original unit-cell lengths and angles;
+- preserves the original unit-cell lengths and angles;
 - uses space group P1;
 - writes every remaining atom explicitly;
 - includes regenerated bond records and periodic bond symmetry codes;
-- omits the original refinement, displacement, deposition, and database-identity metadata;
+- omits original refinement, displacement, deposition, and database-identity metadata;
 - does not claim to be the original deposited crystal structure.
 
 ## Local development
@@ -52,14 +60,14 @@ npm install
 npm run dev
 ```
 
-Run tests and build the static site:
+Run tests and build the static GitHub Pages site:
 
 ```bash
 npm test
 npm run build
 ```
 
-The Vite base path is relative, so the generated site works under a GitHub Pages project path.
+The production site is generated into `docs/`.
 
 ## Sample data
 
@@ -71,7 +79,7 @@ The bundled sample is COD entry 1505994, 6,13-bis(methylthio)pentacene.
 - COD data license: CC0 1.0 Universal
 - Original publication: K. Kobayashi, R. Shimaoka, M. Kawahata, M. Yamanaka, and K. Yamaguchi, “Synthesis and cofacial pi-stacked packing arrangement of 6,13-bis(alkylthio)pentacene,” *Organic Letters* **8** (2006), 2385–2388. https://doi.org/10.1021/ol060679x
 
-The sample file was obtained from the Crystallography Open Database, not redistributed from the ACS Supporting Information site. Generated derivative structures are not endorsed by COD, the original authors, or ACS.
+The sample was obtained from the Crystallography Open Database, not redistributed from the ACS Supporting Information site. Generated derivatives are not endorsed by COD, the original authors, or ACS.
 
 ## Dependencies and licenses
 
@@ -79,4 +87,4 @@ The sample file was obtained from the Crystallography Open Database, not redistr
 - [3Dmol.js](https://3dmol.org/), BSD 3-Clause License and bundled third-party notices
 - COD 1505994 sample data, CC0 1.0 Universal
 
-See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for details. The application source is released under the [MIT License](LICENSE).
+See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). The application source is released under the [MIT License](LICENSE).
