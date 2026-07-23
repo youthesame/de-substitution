@@ -31,6 +31,7 @@ const elements = {
   message: document.querySelector('#message'),
   helpButton: document.querySelector('#help-button'),
   helpPopover: document.querySelector('#help-popover'),
+  selectionCoach: document.querySelector('#selection-coach'),
 };
 
 const state = {
@@ -43,6 +44,8 @@ const state = {
   paintMode: null,
   paintLastPoint: null,
   paintedAtomIds: new Set(),
+  selectionGestureCount: 0,
+  selectionCoachDismissed: false,
   loadToken: 0,
 };
 
@@ -62,6 +65,24 @@ function setMessage(text, kind = 'info') {
 function setHelpOpen(open) {
   elements.helpPopover.hidden = !open;
   elements.helpButton.setAttribute('aria-expanded', String(open));
+}
+
+function showSelectionCoach() {
+  if (state.selectionCoachDismissed) return;
+  elements.selectionCoach.classList.remove('is-leaving');
+  elements.selectionCoach.hidden = false;
+}
+
+function recordSelectionGesture() {
+  if (state.selectionCoachDismissed || elements.selectionCoach.hidden) return;
+  state.selectionGestureCount += 1;
+  if (state.selectionGestureCount < 3) return;
+  state.selectionCoachDismissed = true;
+  elements.selectionCoach.classList.add('is-leaving');
+  window.setTimeout(() => {
+    elements.selectionCoach.hidden = true;
+    elements.selectionCoach.classList.remove('is-leaving');
+  }, 180);
 }
 
 function pushHistory() {
@@ -86,6 +107,7 @@ async function loadCifText(text, sourceName, token) {
     state.danglingByAtom = new Map();
     state.nextHydrogenNumber = 1;
     elements.emptyState.hidden = true;
+    showSelectionCoach();
     if (parsed.editErrors.length) setMessage(parsed.editErrors.join(' '), 'error');
     else setMessage('', 'info');
     render(true);
@@ -290,6 +312,7 @@ elements.viewer.addEventListener('mousedown', (event) => {
   if (event.button !== 0 || !state.current) return;
   const atomId = viewer.hitTest(event.clientX, event.clientY);
   if (!atomId) return;
+  recordSelectionGesture();
   state.paintMode = state.selection.has(atomId) ? 'remove' : 'add';
   state.paintLastPoint = { x: event.clientX, y: event.clientY };
   state.paintedAtomIds.clear();

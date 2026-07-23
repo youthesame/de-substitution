@@ -105,6 +105,31 @@ button:disabled { opacity: 0.38; cursor: default; transform: none; }
 .viewer-info span { color: #9dabb9; font-size: 10px; }
 #viewer.atom-hover { cursor: pointer; }
 
+.selection-coach {
+  position: absolute;
+  left: 50%;
+  top: 22%;
+  z-index: 5;
+  padding: 8px 12px;
+  border: 1px solid rgba(91, 154, 211, 0.55);
+  border-radius: 999px;
+  background: rgba(17, 29, 41, 0.88);
+  color: #d9edff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.24);
+  font-size: 12px;
+  font-weight: 650;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 180ms ease, transform 180ms ease;
+  animation: coach-in 220ms ease-out;
+}
+.selection-coach[hidden] { display: none; }
+.selection-coach.is-leaving { opacity: 0; transform: translate(-50%, -5px); }
+@keyframes coach-in {
+  from { opacity: 0; transform: translate(-50%, -5px); }
+  to { opacity: 1; transform: translateX(-50%); }
+}
+
 .empty-state {
   position: absolute;
   inset: 0;
@@ -214,6 +239,7 @@ button:disabled { opacity: 0.38; cursor: default; transform: none; }
   .toolbar-divider { display: none; }
   .help-popover { top: 112px; }
   .viewer-info { top: 74px; }
+  .selection-coach { top: 28%; }
   .action-dock { min-width: 0; width: calc(100% - 18px); bottom: 52px; gap: 9px; }
   .selection-status { min-width: 100px; }
   .action-buttons button { padding-left: 10px; padding-right: 10px; }
