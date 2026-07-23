@@ -3,7 +3,6 @@ import {
   addHydrogensToSelected,
   cloneDanglingDirections,
   deleteSelectedAtoms,
-  selectBranch,
 } from './simple-editor.js';
 import { writeP1Cif } from './cif-writer.js';
 import { CrystalViewer } from './viewer.js';
@@ -39,28 +38,13 @@ const state = {
   selection: new Set(),
   danglingByAtom: new Map(),
   nextHydrogenNumber: 1,
-  lastClickedId: null,
+  paintMode: null,
+  paintLastPoint: null,
+  paintedAtomIds: new Set(),
   loadToken: 0,
 };
 
-const viewer = new CrystalViewer(elements.viewer, (atomId, event) => {
-  if (!state.current) return;
-  if (event?.shiftKey && state.lastClickedId) {
-    try {
-      state.selection = selectBranch(state.current, state.lastClickedId, atomId);
-      state.lastClickedId = null;
-      setMessage(`Selected a ${state.selection.size}-atom branch.`, 'success');
-    } catch (error) {
-      state.lastClickedId = null;
-      setMessage(error.message ?? String(error), 'error');
-    }
-  } else {
-    if (state.selection.has(atomId)) state.selection.delete(atomId);
-    else state.selection.add(atomId);
-    state.lastClickedId = atomId;
-  }
-  render(false);
-});
+const viewer = new CrystalViewer(elements.viewer);
 
 function setBusy(busy, text = '') {
   elements.app.classList.toggle('is-busy', busy);
@@ -70,6 +54,7 @@ function setBusy(busy, text = '') {
 function setMessage(text, kind = 'info') {
   elements.message.textContent = text;
   elements.message.dataset.kind = kind;
+  elements.message.hidden = !text;
 }
 
 function pushHistory() {
@@ -91,12 +76,11 @@ async function loadCifText(text, sourceName, token) {
     state.current = parsed;
     state.history = [];
     state.selection = new Set();
-    state.lastClickedId = null;
     state.danglingByAtom = new Map();
     state.nextHydrogenNumber = 1;
     elements.emptyState.hidden = true;
     if (parsed.editErrors.length) setMessage(parsed.editErrors.join(' '), 'error');
-    else setMessage('Click atoms to select them. Then use Delete or Add H.', 'info');
+    else setMessage('', 'info');
     render(true);
   } catch (error) {
     if (token === state.loadToken) setMessage(error.message ?? String(error), 'error');
@@ -141,7 +125,6 @@ async function loadSample() {
 
 function clearSelection() {
   state.selection.clear();
-  state.lastClickedId = null;
   setMessage('Selection cleared.', 'info');
   render(false);
 }
@@ -154,7 +137,6 @@ function deleteSelection() {
     state.current = result.structure;
     state.danglingByAtom = result.danglingByAtom;
     state.selection = new Set(result.retainedBoundaryIds);
-    state.lastClickedId = null;
     const followUp = result.retainedBoundaryIds.size
       ? ` ${result.retainedBoundaryIds.size} cut-site atom${result.retainedBoundaryIds.size === 1 ? ' is' : 's are'} selected; press Add H if needed.`
       : '';
@@ -180,7 +162,6 @@ function addHydrogen() {
     state.danglingByAtom = result.danglingByAtom;
     state.nextHydrogenNumber = result.nextHydrogenNumber;
     state.selection = new Set();
-    state.lastClickedId = null;
     setMessage(`Added ${result.addedCount} hydrogen atom${result.addedCount === 1 ? '' : 's'}.`, 'success');
     render(true);
   } catch (error) {
@@ -196,7 +177,6 @@ function undo() {
   state.danglingByAtom = previous.danglingByAtom;
   state.nextHydrogenNumber = previous.nextHydrogenNumber;
   state.selection = new Set();
-  state.lastClickedId = null;
   setMessage('Undid the last edit.', 'info');
   render(true);
 }
@@ -206,7 +186,6 @@ function reset() {
   state.current = cloneStructure(state.base);
   state.history = [];
   state.selection = new Set();
-  state.lastClickedId = null;
   state.danglingByAtom = new Map();
   state.nextHydrogenNumber = 1;
   setMessage('Restored the loaded structure.', 'info');
@@ -243,24 +222,80 @@ function renderSelection() {
     : 'Click atoms in the viewer';
 }
 
-function render(fitViewer) {
+function updateControls() {
   const loaded = Boolean(state.current);
   const editable = loaded && state.current.editErrors.length === 0;
-  elements.sourceName.textContent = loaded ? state.current.sourceName : 'No CIF loaded';
-  elements.structureSummary.textContent = loaded
-    ? `${composition(state.current)} · ${state.current.atoms.length} atoms · ${state.current.bonds.length} bonds`
-    : 'Open a CIF to begin';
-  renderSelection();
-
   elements.deleteButton.disabled = !editable || state.selection.size === 0;
   elements.addHydrogenButton.disabled = !editable || state.selection.size === 0;
   elements.clearButton.disabled = state.selection.size === 0;
   elements.undoButton.disabled = state.history.length === 0;
   elements.resetButton.disabled = !loaded || state.history.length === 0;
   elements.downloadButton.disabled = !editable;
-
-  if (loaded) viewer.render(state.current, state.selection, fitViewer);
 }
+
+function updateSelectionUi() {
+  renderSelection();
+  updateControls();
+  viewer.updateSelection(state.selection);
+}
+
+function paintAtom(atomId) {
+  if (!state.paintMode || state.paintedAtomIds.has(atomId)) return;
+  state.paintedAtomIds.add(atomId);
+  if (state.paintMode === 'add') state.selection.add(atomId);
+  else state.selection.delete(atomId);
+  updateSelectionUi();
+}
+
+function endPaintSelection() {
+  state.paintMode = null;
+  state.paintLastPoint = null;
+  state.paintedAtomIds.clear();
+}
+
+function render(fitViewer) {
+  const loaded = Boolean(state.current);
+  elements.sourceName.textContent = loaded ? state.current.sourceName : 'No CIF loaded';
+  elements.structureSummary.textContent = loaded
+    ? `${composition(state.current)} · ${state.current.atoms.length} atoms · ${state.current.bonds.length} bonds`
+    : 'Open a CIF to begin';
+  renderSelection();
+  updateControls();
+
+  if (loaded) {
+    elements.viewer.classList.remove('atom-hover');
+    viewer.render(state.current, state.selection, fitViewer);
+  }
+}
+
+elements.viewer.addEventListener('mousemove', (event) => {
+  const point = { x: event.clientX, y: event.clientY };
+  const atomId = viewer.hitTest(point.x, point.y);
+  elements.viewer.classList.toggle('atom-hover', Boolean(atomId));
+  if (!state.paintMode) return;
+
+  const start = state.paintLastPoint ?? point;
+  for (const id of viewer.atomsAlongSegment(start, point)) paintAtom(id);
+  state.paintLastPoint = point;
+});
+
+elements.viewer.addEventListener('mousedown', (event) => {
+  if (event.button !== 0 || !state.current) return;
+  const atomId = viewer.hitTest(event.clientX, event.clientY);
+  if (!atomId) return;
+  state.paintMode = state.selection.has(atomId) ? 'remove' : 'add';
+  state.paintLastPoint = { x: event.clientX, y: event.clientY };
+  state.paintedAtomIds.clear();
+  paintAtom(atomId);
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, { capture: true });
+elements.viewer.addEventListener('mouseleave', () => {
+  elements.viewer.classList.remove('atom-hover');
+  if (state.paintMode) state.paintLastPoint = null;
+});
+document.addEventListener('mouseup', endPaintSelection, { capture: true });
+window.addEventListener('blur', endPaintSelection);
 
 elements.openButton.addEventListener('click', () => elements.fileInput.click());
 elements.emptyOpenButton.addEventListener('click', () => elements.fileInput.click());

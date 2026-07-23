@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { composition, parseCrystal } from '../src/crystal.js';
-import { addHydrogensToSelected, deleteSelectedAtoms, selectBranch } from '../src/simple-editor.js';
+import { addHydrogensToSelected, deleteSelectedAtoms } from '../src/simple-editor.js';
 import { validateP1Cif, writeP1Cif } from '../src/cif-writer.js';
 
 const codText = readFileSync(new URL('../public/samples/COD_1505994.cif', import.meta.url), 'utf8');
@@ -53,26 +53,6 @@ describe('COD 1505994 regression', () => {
     expect(structure.components.map((component) => component.length)).toEqual([44, 44]);
     expect(composition(structure)).toBe('C48 H36 S4');
     expect(structure.editErrors).toEqual([]);
-  });
-
-  it('selects a complete substituent branch from two bonded atoms', () => {
-    const structure = codStructure();
-    const sulfur = structure.atoms.find((atom) => atom.label === 'S1');
-    const coreCarbon = structure.adjacency.get(sulfur.id)
-      .map((neighbor) => structure.atomMap.get(neighbor.id))
-      .find((atom) => atom.label === 'C1');
-    const branch = selectBranch(structure, sulfur.id, coreCarbon.id);
-    expect(branch.size).toBe(5);
-    expect(composition(structure.atoms.filter((atom) => branch.has(atom.id)))).toBe('C H3 S');
-  });
-
-  it('rejects Shift-click branch selection across a ring bond', () => {
-    const structure = codStructure();
-    const carbon1 = structure.atoms.find((atom) => atom.label === 'C1');
-    const carbon2 = structure.adjacency.get(carbon1.id)
-      .map((neighbor) => structure.atomMap.get(neighbor.id))
-      .find((atom) => atom.label === 'C2');
-    expect(() => selectBranch(structure, carbon1.id, carbon2.id)).toThrow('part of a ring');
   });
 
   it('deletes a multi-atom selection and automatically selects the cut site', () => {

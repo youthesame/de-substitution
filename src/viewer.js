@@ -1,11 +1,13 @@
 export class CrystalViewer {
-  constructor(element, onAtomClick) {
+  constructor(element) {
     if (!window.$3Dmol) throw new Error('3Dmol.js did not load.');
     this.viewer = window.$3Dmol.createViewer(element, {
       backgroundColor: '#0c1118',
       antialias: true,
     });
-    this.onAtomClick = onAtomClick;
+    this.model = null;
+    this.indexById = new Map();
+    this.hitAtoms = [];
     this.hasView = false;
   }
 
@@ -14,11 +16,81 @@ export class CrystalViewer {
     this.viewer.render();
   }
 
+  normalizedMouse(clientX, clientY) {
+    const rect = this.viewer.getCanvas().getBoundingClientRect();
+    return {
+      x: ((clientX - rect.left) / rect.width) * 2 - 1,
+      y: -((clientY - rect.top) / rect.height) * 2 + 1,
+    };
+  }
+
+  hitTest(clientX, clientY) {
+    if (!this.hitAtoms.length) return null;
+    const mouse = this.normalizedMouse(clientX, clientY);
+    const intersections = this.viewer.targetedObjects(mouse.x, mouse.y, this.hitAtoms);
+    return intersections[0]?.clickable?.domainId ?? null;
+  }
+
+  atomsAlongSegment(start, end) {
+    const distance = Math.hypot(end.x - start.x, end.y - start.y);
+    const steps = Math.max(1, Math.ceil(distance / 2));
+    const atomIds = new Set();
+    for (let index = 0; index <= steps; index += 1) {
+      const ratio = index / steps;
+      const atomId = this.hitTest(
+        start.x + (end.x - start.x) * ratio,
+        start.y + (end.y - start.y) * ratio,
+      );
+      if (atomId) atomIds.add(atomId);
+    }
+    return [...atomIds];
+  }
+
+  enableHitTesting() {
+    if (!this.model) return;
+    this.model.setClickable({}, true, () => {});
+    this.hitAtoms = this.model.selectedAtoms({});
+  }
+
+  keepSphereHitTesting() {
+    for (const atom of this.hitAtoms) {
+      if (!atom.intersectionShape) continue;
+      atom.intersectionShape.cylinder = [];
+      atom.intersectionShape.line = [];
+      atom.intersectionShape.triangle = [];
+    }
+  }
+
+  applySelectionStyles(selectedIds) {
+    if (!this.model) return;
+    this.model.setStyle({}, {
+      stick: { radius: 0.14 },
+      sphere: { scale: 0.28 },
+    });
+    const selectedSerials = [...selectedIds]
+      .map((id) => this.indexById.get(id))
+      .filter((index) => index !== undefined)
+      .map((index) => index + 1);
+    if (selectedSerials.length) {
+      this.model.setStyle({ serial: selectedSerials }, {
+        stick: { radius: 0.19, color: '#44c8ff' },
+        sphere: { scale: 0.42, color: '#44c8ff' },
+      });
+    }
+  }
+
+  updateSelection(selectedIds) {
+    this.applySelectionStyles(selectedIds);
+    this.enableHitTesting();
+    this.viewer.render();
+    this.keepSphereHitTesting();
+  }
+
   render(structure, selectedIds = new Set(), fit = false) {
     const previousView = this.hasView ? this.viewer.getView() : null;
     this.viewer.clear();
 
-    const indexById = new Map(structure.atoms.map((atom, index) => [atom.id, index]));
+    this.indexById = new Map(structure.atoms.map((atom, index) => [atom.id, index]));
     const atomSpecs = structure.atoms.map((atom, index) => ({
       elem: atom.element,
       x: atom.displayCart[0],
@@ -32,8 +104,8 @@ export class CrystalViewer {
     }));
 
     for (const bond of structure.bonds) {
-      const first = indexById.get(bond.a);
-      const second = indexById.get(bond.b);
+      const first = this.indexById.get(bond.a);
+      const second = this.indexById.get(bond.b);
       if (first === undefined || second === undefined || first === second) continue;
       atomSpecs[first].bonds.push(second);
       atomSpecs[first].bondOrder.push(1);
@@ -41,9 +113,9 @@ export class CrystalViewer {
       atomSpecs[second].bondOrder.push(1);
     }
 
-    const model = this.viewer.addModel();
-    model.addAtoms(atomSpecs);
-    model.setCrystData(
+    this.model = this.viewer.addModel();
+    this.model.addAtoms(atomSpecs);
+    this.model.setCrystData(
       structure.cell.a,
       structure.cell.b,
       structure.cell.c,
@@ -51,24 +123,10 @@ export class CrystalViewer {
       structure.cell.beta,
       structure.cell.gamma,
     );
-    model.setStyle({}, {
-      stick: { radius: 0.14 },
-      sphere: { scale: 0.28 },
-    });
-    model.setClickable({}, true, (atom, _viewer, event) => this.onAtomClick(atom.domainId, event));
+    this.applySelectionStyles(selectedIds);
+    this.enableHitTesting();
 
-    const selectedSerials = [...selectedIds]
-      .map((id) => indexById.get(id))
-      .filter((index) => index !== undefined)
-      .map((index) => index + 1);
-    if (selectedSerials.length) {
-      model.setStyle({ serial: selectedSerials }, {
-        stick: { radius: 0.19, color: '#44c8ff' },
-        sphere: { scale: 0.42, color: '#44c8ff' },
-      });
-    }
-
-    this.viewer.addUnitCell(model, {
+    this.viewer.addUnitCell(this.model, {
       box: { color: '#516175' },
       alabel: 'a',
       blabel: 'b',
@@ -85,5 +143,6 @@ export class CrystalViewer {
       this.viewer.setView(previousView);
     }
     this.viewer.render();
+    this.keepSphereHitTesting();
   }
 }
