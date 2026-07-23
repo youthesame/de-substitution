@@ -1,0 +1,4 @@
+# Generated and upstream data files preserve their source whitespace.
+docs/assets/*.js -whitespace
+public/samples/*.cif -whitespace
+docs/samples/*.cif -whitespace

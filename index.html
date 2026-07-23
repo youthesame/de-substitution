@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Remove a terminal substituent from an organic crystal CIF, cap the cut bond with hydrogen, and export an explicit P1 CIF.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>de-substitution</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/src/styles.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">D</div>
+        <div>
+          <h1>de-substitution</h1>
+          <p>Local CIF branch removal and hydrogen capping</p>
+        </div>
+      </div>
+
+      <div class="toolbar" aria-label="Structure actions">
+        <label class="primary-button file-button">
+          Open CIF
+          <input id="file-input" type="file" accept=".cif,chemical/x-cif" hidden>
+        </label>
+        <button id="sample-button" type="button">Open COD 1505994</button>
+        <span class="toolbar-divider" aria-hidden="true"></span>
+        <button id="undo-button" type="button" disabled>Undo</button>
+        <button id="reset-button" type="button" disabled>Reset</button>
+        <button id="download-button" class="accent-button" type="button" disabled>Download P1 CIF</button>
+        <button id="theme-button" type="button">Dark mode</button>
+      </div>
+    </header>
+
+    <div class="statusbar">
+      <strong id="source-name">No CIF loaded</strong>
+      <span id="privacy-status">Files stay in this browser.</span>
+    </div>
+
+    <main class="workspace">
+      <section class="viewer-panel" aria-label="Crystal structure viewer">
+        <div id="viewer"></div>
+        <div id="empty-state" class="empty-state">
+          <div class="empty-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
+          <h2>Open an organic crystal CIF</h2>
+          <p>Choose a local file, drop it anywhere on this page, or load the COD 1505994 example.</p>
+          <div class="empty-actions">
+            <button id="empty-open-button" class="primary-button" type="button">Choose CIF</button>
+            <button id="empty-sample-button" type="button">Open sample</button>
+          </div>
+        </div>
+        <div class="drop-overlay">Drop a CIF to open it</div>
+        <div class="busy-overlay"><div class="spinner"></div><span>Working…</span></div>
+      </section>
+
+      <aside class="side-panel">
+        <section class="panel-section">
+          <div class="section-heading">
+            <h2>Structure</h2>
+          </div>
+          <div id="structure-stats" class="section-body">
+            <p class="muted">No structure loaded.</p>
+          </div>
+        </section>
+
+        <section class="panel-section selection-section">
+          <div class="section-heading">
+            <h2>Selection</h2>
+            <span class="step-chip">1. Atom</span>
+          </div>
+          <div class="section-body">
+            <label class="search-label" for="atom-search">Find an atom</label>
+            <input id="atom-search" class="search-input" type="search" placeholder="Label, element, or ID" disabled>
+            <div id="atom-results" class="atom-results" aria-live="polite"></div>
+
+            <div class="selection-divider"></div>
+            <div class="subheading-row">
+              <h3>Focused atom</h3>
+              <span class="step-chip">2. Bond</span>
+            </div>
+            <div id="focused-atom" class="focused-atom muted">Choose an atom in the viewer or search results.</div>
+            <div id="neighbor-list" class="neighbor-list"></div>
+          </div>
+        </section>
+
+        <section id="preview-panel" class="panel-section preview-section" hidden>
+          <div class="section-heading">
+            <h2>Preview</h2>
+            <span class="step-chip success">3. Apply</span>
+          </div>
+          <div class="section-body">
+            <div id="preview-summary"></div>
+            <ul id="preview-warnings" class="warning-list"></ul>
+            <div class="button-row">
+              <button id="cancel-button" type="button">Cancel</button>
+              <button id="apply-button" class="danger-button" type="button">Remove branch + add H</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-section messages-section">
+          <div class="section-heading">
+            <h2>Messages</h2>
+          </div>
+          <div class="section-body">
+            <ul id="message-list" class="message-list">
+              <li class="message info">Open a CIF to begin.</li>
+            </ul>
+          </div>
+        </section>
+      </aside>
+    </main>
+
+    <footer>
+      <span>Client-side only · no uploads · exported structures use P1</span>
+      <a href="https://github.com/youthesame/de-substitution">Source</a>
+    </footer>
+  </div>
+
+  <script src="./vendor/3dmol/3Dmol-min.js"></script>
+  <script type="module" src="/src/app.js"></script>
+</body>
+</html>

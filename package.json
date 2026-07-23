@@ -1,0 +1,20 @@
+{
+  "name": "de-substitution",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ccp-nc/crystcif-parse": "0.3.0"
+  },
+  "devDependencies": {
+    "3dmol": "2.5.5",
+    "vite": "7.3.6",
+    "vitest": "3.2.7"
+  }
+}
