@@ -28,8 +28,17 @@
         <button id="undo-button" type="button" disabled>Undo</button>
         <button id="reset-button" type="button" disabled>Reset</button>
         <button id="download-button" type="button" disabled>Export P1 CIF</button>
+        <button id="help-button" class="help-button" type="button" aria-label="How to use" aria-expanded="false" aria-controls="help-popover">?</button>
       </div>
     </header>
+
+    <div id="help-popover" class="help-popover" hidden>
+      <strong>Select atoms</strong>
+      <span>Click an atom — select one</span>
+      <span>Drag over atoms — select several</span>
+      <span>Drag from a selected atom — deselect</span>
+      <span>Drag the background — rotate</span>
+    </div>
 
     <main class="viewer-shell">
       <div id="viewer"></div>

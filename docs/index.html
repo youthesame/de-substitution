@@ -7,8 +7,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>de-substitution</title>
   <link rel="icon" href="./favicon.svg" type="image/svg+xml">
-  <script type="module" crossorigin src="./assets/index-D0M1K8bu.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-kxL3WFar.css">
+  <script type="module" crossorigin src="./assets/index-BTnXNjIs.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-akLaj0Pt.css">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -29,8 +29,17 @@
         <button id="undo-button" type="button" disabled>Undo</button>
         <button id="reset-button" type="button" disabled>Reset</button>
         <button id="download-button" type="button" disabled>Export P1 CIF</button>
+        <button id="help-button" class="help-button" type="button" aria-label="How to use" aria-expanded="false" aria-controls="help-popover">?</button>
       </div>
     </header>
+
+    <div id="help-popover" class="help-popover" hidden>
+      <strong>Select atoms</strong>
+      <span>Click an atom — select one</span>
+      <span>Drag over atoms — select several</span>
+      <span>Drag from a selected atom — deselect</span>
+      <span>Drag the background — rotate</span>
+    </div>
 
     <main class="viewer-shell">
       <div id="viewer"></div>

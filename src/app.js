@@ -29,6 +29,8 @@ const elements = {
   structureSummary: document.querySelector('#structure-summary'),
   sourceName: document.querySelector('#source-name'),
   message: document.querySelector('#message'),
+  helpButton: document.querySelector('#help-button'),
+  helpPopover: document.querySelector('#help-popover'),
 };
 
 const state = {
@@ -55,6 +57,11 @@ function setMessage(text, kind = 'info') {
   elements.message.textContent = text;
   elements.message.dataset.kind = kind;
   elements.message.hidden = !text;
+}
+
+function setHelpOpen(open) {
+  elements.helpPopover.hidden = !open;
+  elements.helpButton.setAttribute('aria-expanded', String(open));
 }
 
 function pushHistory() {
@@ -311,6 +318,14 @@ elements.clearButton.addEventListener('click', clearSelection);
 elements.undoButton.addEventListener('click', undo);
 elements.resetButton.addEventListener('click', reset);
 elements.downloadButton.addEventListener('click', downloadCif);
+elements.helpButton.addEventListener('click', () => {
+  setHelpOpen(elements.helpPopover.hidden);
+});
+document.addEventListener('click', (event) => {
+  if (elements.helpPopover.hidden) return;
+  if (elements.helpButton.contains(event.target) || elements.helpPopover.contains(event.target)) return;
+  setHelpOpen(false);
+});
 
 window.addEventListener('keydown', (event) => {
   const target = event.target;
@@ -319,7 +334,10 @@ window.addEventListener('keydown', (event) => {
     event.preventDefault();
     deleteSelection();
   }
-  if (event.key === 'Escape' && state.selection.size) clearSelection();
+  if (event.key === 'Escape') {
+    if (!elements.helpPopover.hidden) setHelpOpen(false);
+    else if (state.selection.size) clearSelection();
+  }
 });
 
 for (const eventName of ['dragenter', 'dragover']) {

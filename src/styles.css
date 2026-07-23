@@ -58,6 +58,31 @@ button:disabled { opacity: 0.38; cursor: default; transform: none; }
 
 .toolbar { display: flex; align-items: center; gap: 7px; }
 .toolbar-divider { width: 1px; height: 25px; margin: 0 2px; background: #2c3948; }
+.help-button {
+  width: 38px;
+  min-width: 38px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 16px;
+  font-weight: 800;
+}
+.help-popover {
+  position: fixed;
+  top: 58px;
+  right: 14px;
+  z-index: 50;
+  display: grid;
+  gap: 7px;
+  width: min(300px, calc(100vw - 28px));
+  padding: 13px 14px;
+  border: 1px solid #3a4858;
+  border-radius: 11px;
+  background: rgba(18, 27, 37, 0.98);
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.38);
+}
+.help-popover[hidden] { display: none; }
+.help-popover strong { margin-bottom: 2px; font-size: 13px; }
+.help-popover span { color: #a8b7c6; font-size: 11px; }
 
 .viewer-shell { position: relative; min-height: 0; overflow: hidden; background: #0c1118; }
 #viewer { position: absolute; inset: 0; }
@@ -187,6 +212,7 @@ button:disabled { opacity: 0.38; cursor: default; transform: none; }
   .toolbar { width: 100%; flex-wrap: wrap; }
   .toolbar button { flex: 1 1 auto; }
   .toolbar-divider { display: none; }
+  .help-popover { top: 112px; }
   .viewer-info { top: 74px; }
   .action-dock { min-width: 0; width: calc(100% - 18px); bottom: 52px; gap: 9px; }
   .selection-status { min-width: 100px; }
