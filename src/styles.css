@@ -40,21 +40,24 @@ button:disabled { opacity: 0.38; cursor: default; transform: none; }
   border-bottom: 1px solid #273240;
 }
 
-.brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
-.brand-mark {
-  width: 38px;
-  height: 38px;
+.brand {
   display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: linear-gradient(145deg, #43a8ff, #47d0b5);
-  color: white;
-  font-size: 19px;
-  font-weight: 900;
+  gap: 2px;
+  color: inherit;
+  text-decoration: none;
 }
-.brand > span:last-child { display: grid; gap: 1px; }
-.brand strong { font-size: 17px; letter-spacing: -0.02em; }
-.brand small { color: #92a3b5; font-size: 11px; }
+.brand strong {
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.brand span {
+  color: #8291a1;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
 
 .toolbar { display: flex; align-items: center; gap: 7px; }
 .toolbar-divider { width: 1px; height: 25px; margin: 0 2px; background: #2c3948; }
