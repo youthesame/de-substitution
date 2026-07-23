@@ -3,6 +3,7 @@ import {
   addHydrogensToSelected,
   cloneDanglingDirections,
   deleteSelectedAtoms,
+  selectBranch,
 } from './simple-editor.js';
 import { writeP1Cif } from './cif-writer.js';
 import { CrystalViewer } from './viewer.js';
@@ -38,14 +39,26 @@ const state = {
   selection: new Set(),
   danglingByAtom: new Map(),
   nextHydrogenNumber: 1,
+  lastClickedId: null,
   loadToken: 0,
 };
 
-const viewer = new CrystalViewer(elements.viewer, (atomId) => {
+const viewer = new CrystalViewer(elements.viewer, (atomId, event) => {
   if (!state.current) return;
-  if (state.selection.has(atomId)) state.selection.delete(atomId);
-  else state.selection.add(atomId);
-  setMessage(state.selection.size ? 'Selection updated.' : 'Selection cleared.', 'info');
+  if (event?.shiftKey && state.lastClickedId) {
+    try {
+      state.selection = selectBranch(state.current, state.lastClickedId, atomId);
+      state.lastClickedId = null;
+      setMessage(`Selected a ${state.selection.size}-atom branch.`, 'success');
+    } catch (error) {
+      state.lastClickedId = null;
+      setMessage(error.message ?? String(error), 'error');
+    }
+  } else {
+    if (state.selection.has(atomId)) state.selection.delete(atomId);
+    else state.selection.add(atomId);
+    state.lastClickedId = atomId;
+  }
   render(false);
 });
 
@@ -78,6 +91,7 @@ async function loadCifText(text, sourceName, token) {
     state.current = parsed;
     state.history = [];
     state.selection = new Set();
+    state.lastClickedId = null;
     state.danglingByAtom = new Map();
     state.nextHydrogenNumber = 1;
     elements.emptyState.hidden = true;
@@ -127,6 +141,7 @@ async function loadSample() {
 
 function clearSelection() {
   state.selection.clear();
+  state.lastClickedId = null;
   setMessage('Selection cleared.', 'info');
   render(false);
 }
@@ -139,6 +154,7 @@ function deleteSelection() {
     state.current = result.structure;
     state.danglingByAtom = result.danglingByAtom;
     state.selection = new Set(result.retainedBoundaryIds);
+    state.lastClickedId = null;
     const followUp = result.retainedBoundaryIds.size
       ? ` ${result.retainedBoundaryIds.size} cut-site atom${result.retainedBoundaryIds.size === 1 ? ' is' : 's are'} selected; press Add H if needed.`
       : '';
@@ -164,6 +180,7 @@ function addHydrogen() {
     state.danglingByAtom = result.danglingByAtom;
     state.nextHydrogenNumber = result.nextHydrogenNumber;
     state.selection = new Set();
+    state.lastClickedId = null;
     setMessage(`Added ${result.addedCount} hydrogen atom${result.addedCount === 1 ? '' : 's'}.`, 'success');
     render(true);
   } catch (error) {
@@ -179,6 +196,7 @@ function undo() {
   state.danglingByAtom = previous.danglingByAtom;
   state.nextHydrogenNumber = previous.nextHydrogenNumber;
   state.selection = new Set();
+  state.lastClickedId = null;
   setMessage('Undid the last edit.', 'info');
   render(true);
 }
@@ -188,6 +206,7 @@ function reset() {
   state.current = cloneStructure(state.base);
   state.history = [];
   state.selection = new Set();
+  state.lastClickedId = null;
   state.danglingByAtom = new Map();
   state.nextHydrogenNumber = 1;
   setMessage('Restored the loaded structure.', 'info');

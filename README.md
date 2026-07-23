@@ -7,7 +7,7 @@ A small client-side browser tool for editing organic molecular-crystal CIF files
 ## Use
 
 1. Open a local `.cif` file or load the COD 1505994 sample.
-2. Click atoms in the 3D viewer to select or deselect them.
+2. Click atoms in the 3D viewer to select or deselect them. To select a whole substituent branch, click its boundary atom and then Shift-click the bonded atom on the side to keep.
 3. Press **Delete** to remove all selected atoms.
 4. Atoms left at the cut boundary are selected automatically. Press **Add H** to add one hydrogen to each selected atom.
 5. Press **Export P1 CIF** to download the current structure.

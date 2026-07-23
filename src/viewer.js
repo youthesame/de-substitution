@@ -55,7 +55,7 @@ export class CrystalViewer {
       stick: { radius: 0.14 },
       sphere: { scale: 0.28 },
     });
-    model.setClickable({}, true, (atom) => this.onAtomClick(atom.domainId));
+    model.setClickable({}, true, (atom, _viewer, event) => this.onAtomClick(atom.domainId, event));
 
     const selectedSerials = [...selectedIds]
       .map((id) => indexById.get(id))

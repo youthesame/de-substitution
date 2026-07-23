@@ -79,6 +79,33 @@ function fallbackDirection(structure, atomId) {
   return best.direction;
 }
 
+export function selectBranch(structure, branchAtomId, boundaryAtomId) {
+  if (branchAtomId === boundaryAtomId) throw new Error('Choose two different bonded atoms.');
+  const matchingBonds = structure.bonds.filter((bond) => (
+    (bond.a === branchAtomId && bond.b === boundaryAtomId)
+    || (bond.a === boundaryAtomId && bond.b === branchAtomId)
+  ));
+  if (matchingBonds.length !== 1) {
+    throw new Error('Shift-click an atom directly bonded to the previous atom.');
+  }
+
+  const cutBond = matchingBonds[0];
+  const branch = new Set([branchAtomId]);
+  const queue = [branchAtomId];
+  while (queue.length) {
+    const current = queue.shift();
+    for (const neighbor of structure.adjacency.get(current) ?? []) {
+      if (neighbor.bond.id === cutBond.id || branch.has(neighbor.id)) continue;
+      branch.add(neighbor.id);
+      queue.push(neighbor.id);
+    }
+  }
+  if (branch.has(boundaryAtomId)) {
+    throw new Error('This bond is part of a ring. Select those atoms individually.');
+  }
+  return branch;
+}
+
 export function deleteSelectedAtoms(structure, selectedIds, danglingByAtom = new Map()) {
   if (structure.editErrors.length) throw new Error(structure.editErrors.join(' '));
   const selected = new Set([...selectedIds].filter((id) => structure.atomMap.has(id)));
