@@ -31,17 +31,28 @@ export class CrystalViewer {
     return intersections[0]?.clickable?.domainId ?? null;
   }
 
-  atomsAlongSegment(start, end) {
+  atomsAlongSegment(start, end, brushRadius = 0) {
     const distance = Math.hypot(end.x - start.x, end.y - start.y);
-    const steps = Math.max(1, Math.ceil(distance / 2));
+    const steps = Math.max(1, Math.ceil(distance / 4));
+    const offsets = [[0, 0]];
+    if (brushRadius > 0) {
+      const spacing = brushRadius / 2;
+      for (let x = -brushRadius; x <= brushRadius; x += spacing) {
+        for (let y = -brushRadius; y <= brushRadius; y += spacing) {
+          if ((x || y) && x * x + y * y <= brushRadius * brushRadius) offsets.push([x, y]);
+        }
+      }
+    }
+
     const atomIds = new Set();
     for (let index = 0; index <= steps; index += 1) {
       const ratio = index / steps;
-      const atomId = this.hitTest(
-        start.x + (end.x - start.x) * ratio,
-        start.y + (end.y - start.y) * ratio,
-      );
-      if (atomId) atomIds.add(atomId);
+      const x = start.x + (end.x - start.x) * ratio;
+      const y = start.y + (end.y - start.y) * ratio;
+      for (const [offsetX, offsetY] of offsets) {
+        const atomId = this.hitTest(x + offsetX, y + offsetY);
+        if (atomId) atomIds.add(atomId);
+      }
     }
     return [...atomIds];
   }

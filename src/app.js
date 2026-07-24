@@ -8,6 +8,8 @@ import { writeP1Cif } from './cif-writer.js';
 import { CrystalViewer } from './viewer.js';
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024;
+const PAINT_BRUSH_RADIUS_PX = 18;
+const POINTER_MOVE_THRESHOLD_PX = 4;
 
 const elements = {
   app: document.querySelector('#app'),
@@ -32,6 +34,7 @@ const elements = {
   helpButton: document.querySelector('#help-button'),
   helpPopover: document.querySelector('#help-popover'),
   selectionCoach: document.querySelector('#selection-coach'),
+  selectionBrush: document.querySelector('#selection-brush'),
 };
 
 const state = {
@@ -54,6 +57,9 @@ const state = {
 };
 
 const viewer = new CrystalViewer(elements.viewer);
+const brushDiameter = PAINT_BRUSH_RADIUS_PX * 2;
+elements.selectionBrush.style.width = `${brushDiameter}px`;
+elements.selectionBrush.style.height = `${brushDiameter}px`;
 
 function setBusy(busy, text = '') {
   elements.app.classList.toggle('is-busy', busy);
@@ -75,6 +81,17 @@ function showSelectionCoach() {
   if (state.selectionCoachDismissed) return;
   elements.selectionCoach.classList.remove('is-leaving');
   elements.selectionCoach.hidden = false;
+}
+
+function showSelectionBrush(point) {
+  const rect = elements.viewer.getBoundingClientRect();
+  elements.selectionBrush.style.left = `${point.x - rect.left}px`;
+  elements.selectionBrush.style.top = `${point.y - rect.top}px`;
+  elements.selectionBrush.hidden = false;
+}
+
+function hideSelectionBrush() {
+  elements.selectionBrush.hidden = true;
 }
 
 function recordSelectionGesture() {
@@ -280,6 +297,7 @@ function paintAtom(atomId) {
 }
 
 function resetPointerGesture() {
+  hideSelectionBrush();
   state.paintMode = null;
   state.paintLastPoint = null;
   state.paintStartAtomId = null;
@@ -333,8 +351,9 @@ elements.viewer.addEventListener('mousemove', (event) => {
 
   if (!state.paintMode || !state.pointerMoved) return;
 
+  showSelectionBrush(point);
   const start = state.paintLastPoint ?? point;
-  for (const id of viewer.atomsAlongSegment(start, point)) paintAtom(id);
+  for (const id of viewer.atomsAlongSegment(start, point, PAINT_BRUSH_RADIUS_PX)) paintAtom(id);
   state.paintLastPoint = point;
 });
 
@@ -357,6 +376,7 @@ elements.viewer.addEventListener('mousedown', (event) => {
 }, { capture: true });
 elements.viewer.addEventListener('mouseleave', () => {
   elements.viewer.classList.remove('atom-hover');
+  hideSelectionBrush();
   if (state.paintMode) state.paintLastPoint = null;
 });
 document.addEventListener('mousemove', (event) => {
@@ -365,7 +385,7 @@ document.addEventListener('mousemove', (event) => {
     event.clientX - state.pointerDownPoint.x,
     event.clientY - state.pointerDownPoint.y,
   );
-  if (distance > 4) state.pointerMoved = true;
+  if (distance > POINTER_MOVE_THRESHOLD_PX) state.pointerMoved = true;
 }, { capture: true });
 document.addEventListener('mouseup', (event) => {
   if (event.button === 0) finishPointerGesture();

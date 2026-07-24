@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { composition, parseCrystal } from '../src/crystal.js';
 import { addHydrogensToSelected, deleteSelectedAtoms } from '../src/simple-editor.js';
 import { validateP1Cif, writeP1Cif } from '../src/cif-writer.js';
+import { CrystalViewer } from '../src/viewer.js';
 
 const codText = readFileSync(new URL('../public/samples/COD_1505994.cif', import.meta.url), 'utf8');
 const methaneText = `data_methane
@@ -38,10 +39,7 @@ function firstMethylthioSelection(structure) {
   const sulfurNeighbors = structure.adjacency.get(sulfur.id)
     .map((neighbor) => structure.atomMap.get(neighbor.id));
   const methylCarbon = sulfurNeighbors.find((atom) => atom.label === 'C12');
-  const hydrogens = structure.adjacency.get(methylCarbon.id)
-    .map((neighbor) => structure.atomMap.get(neighbor.id))
-    .filter((atom) => atom.element === 'H');
-  return new Set([sulfur.id, methylCarbon.id, ...hydrogens.map((atom) => atom.id)]);
+  return new Set([sulfur.id, methylCarbon.id]);
 }
 
 describe('COD 1505994 regression', () => {
@@ -55,9 +53,11 @@ describe('COD 1505994 regression', () => {
     expect(structure.editErrors).toEqual([]);
   });
 
-  it('deletes a multi-atom selection and automatically selects the cut site', () => {
+  it('deletes attached hydrogens without changing the explicit selection', () => {
     const structure = codStructure();
-    const result = deleteSelectedAtoms(structure, firstMethylthioSelection(structure));
+    const selected = firstMethylthioSelection(structure);
+    const result = deleteSelectedAtoms(structure, selected);
+    expect(selected.size).toBe(2);
     expect(result.deletedCount).toBe(5);
     expect(result.structure.atoms).toHaveLength(83);
     expect(result.structure.bonds).toHaveLength(91);
@@ -91,6 +91,30 @@ describe('COD 1505994 regression', () => {
     });
     expect(cif).toContain("_chemical_formula_sum 'C47 H34 S3'");
     expect(cif).not.toContain('_cod_database_code');
+  });
+});
+
+describe('viewer drag selection', () => {
+  it('samples across the brush area while deduplicating atom hits', () => {
+    const lineCalls = [];
+    const lineIds = CrystalViewer.prototype.atomsAlongSegment.call({
+      hitTest(x, y) {
+        lineCalls.push([x, y]);
+        return 'atom-1';
+      },
+    }, { x: 0, y: 0 }, { x: 8, y: 0 });
+    expect(lineCalls).toEqual([[0, 0], [4, 0], [8, 0]]);
+    expect(lineIds).toEqual(['atom-1']);
+
+    const brushCalls = [];
+    const brushIds = CrystalViewer.prototype.atomsAlongSegment.call({
+      hitTest(x, y) {
+        brushCalls.push([x, y]);
+        return 'atom-1';
+      },
+    }, { x: 0, y: 0 }, { x: 8, y: 0 }, 4);
+    expect(brushCalls.some(([, y]) => y !== 0)).toBe(true);
+    expect(brushIds).toEqual(['atom-1']);
   });
 });
 

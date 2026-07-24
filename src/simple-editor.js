@@ -81,8 +81,15 @@ function fallbackDirection(structure, atomId) {
 
 export function deleteSelectedAtoms(structure, selectedIds, danglingByAtom = new Map()) {
   if (structure.editErrors.length) throw new Error(structure.editErrors.join(' '));
-  const selected = new Set([...selectedIds].filter((id) => structure.atomMap.has(id)));
-  if (!selected.size) throw new Error('Select at least one atom to delete.');
+  const explicitlySelected = new Set([...selectedIds].filter((id) => structure.atomMap.has(id)));
+  if (!explicitlySelected.size) throw new Error('Select at least one atom to delete.');
+
+  const selected = new Set(explicitlySelected);
+  for (const id of explicitlySelected) {
+    for (const neighbor of structure.adjacency.get(id) ?? []) {
+      if (structure.atomMap.get(neighbor.id)?.element === 'H') selected.add(neighbor.id);
+    }
+  }
   if (selected.size >= structure.atoms.length) throw new Error('The whole structure cannot be deleted.');
 
   const nextDangling = cloneDanglingMap(danglingByAtom);

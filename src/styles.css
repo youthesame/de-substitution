@@ -108,6 +108,18 @@ button:disabled { opacity: 0.38; cursor: default; transform: none; }
 .viewer-info span { color: #9dabb9; font-size: 10px; }
 #viewer.atom-hover { cursor: pointer; }
 
+.selection-brush {
+  position: absolute;
+  z-index: 5;
+  border: 1px solid rgba(68, 200, 255, 0.8);
+  border-radius: 50%;
+  background: rgba(68, 200, 255, 0.14);
+  box-shadow: 0 0 12px rgba(68, 200, 255, 0.2);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.selection-brush[hidden] { display: none; }
+
 .selection-coach {
   position: absolute;
   left: 50%;
