@@ -5,6 +5,8 @@ const MAX_SOURCE_ATOMS = 2_000;
 const MAX_SYMMETRY_OPERATIONS = 192;
 const MAX_EXPANDED_ATOMS = 5_000;
 const MAX_BOND_ROWS = 10_000;
+const MAX_BOND_CANDIDATE_COMPARISONS = 1_000_000;
+const MAX_HALL_PREFLIGHT_ATOMS = 1_000;
 const MAX_INFERENCE_ATOMS = 1_200;
 
 const COVALENT_RADII = {
@@ -144,6 +146,22 @@ function applySymmetry(operation, frac) {
   ));
 }
 
+function validateCellParameters({ a, b, c, alpha, beta, gamma }) {
+  if ([a, b, c].some((length) => length <= 0)) {
+    throw new Error('The unit cell must have positive lengths.');
+  }
+  if ([alpha, beta, gamma].some((angle) => angle <= 0 || angle >= 180)) {
+    throw new Error('Unit-cell angles must be between 0 and 180 degrees.');
+  }
+
+  const toRadians = Math.PI / 180;
+  const ca = Math.cos(alpha * toRadians);
+  const cb = Math.cos(beta * toRadians);
+  const cg = Math.cos(gamma * toRadians);
+  const volumeFactor = 1 + 2 * ca * cb * cg - ca * ca - cb * cb - cg * cg;
+  if (!(volumeFactor > 0)) throw new Error('The unit cell must have a positive volume.');
+}
+
 function cellMatrix({ a, b, c, alpha, beta, gamma }) {
   const toRadians = Math.PI / 180;
   const ca = Math.cos(alpha * toRadians);
@@ -160,9 +178,14 @@ function cellMatrix({ a, b, c, alpha, beta, gamma }) {
 }
 
 function invertMatrix(matrix) {
+  if (matrix.flat().some((value) => !Number.isFinite(value))) {
+    throw new Error('The unit-cell matrix is non-finite.');
+  }
   const [[a, b, c], [d, e, f], [g, h, i]] = matrix;
   const determinant = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
-  if (Math.abs(determinant) < 1e-12) throw new Error('The unit cell is singular.');
+  if (!Number.isFinite(determinant) || Math.abs(determinant) < 1e-12) {
+    throw new Error('The unit cell is singular.');
+  }
   return [
     [(e * i - f * h) / determinant, (c * h - b * i) / determinant, (b * f - c * e) / determinant],
     [(f * g - d * i) / determinant, (a * i - c * g) / determinant, (c * d - a * f) / determinant],
@@ -213,14 +236,14 @@ export function nearestImage(atomA, atomB, cell, targetDistance = null) {
   return best;
 }
 
-function canonicalBond(atomA, atomB, shiftFromAToB, source, distance) {
+function canonicalBond(atomA, atomB, shiftFromAToB, source, distance, type = null) {
   if (atomA.id === atomB.id) {
     const reverse = scaleVec(shiftFromAToB, -1);
     const shift = shiftFromAToB.join(',') <= reverse.join(',') ? shiftFromAToB : reverse;
-    return { a: atomA.id, b: atomB.id, shift, source, distance };
+    return { a: atomA.id, b: atomB.id, shift, source, distance, type };
   }
   if (atomA.id < atomB.id) {
-    return { a: atomA.id, b: atomB.id, shift: shiftFromAToB, source, distance };
+    return { a: atomA.id, b: atomB.id, shift: shiftFromAToB, source, distance, type };
   }
   return {
     a: atomB.id,
@@ -228,6 +251,7 @@ function canonicalBond(atomA, atomB, shiftFromAToB, source, distance) {
     shift: scaleVec(shiftFromAToB, -1),
     source,
     distance,
+    type,
   };
 }
 
@@ -287,21 +311,56 @@ function extractAtomSites(block) {
 function buildExpandedAtomsFromOperations(sites, operations, cell, warnings) {
   const atoms = [];
   const tolerance = 1e-3;
+  const buckets = new Map();
+
+  function bucketKey(cart) {
+    return cart.map((value) => Math.floor(value / tolerance)).join(',');
+  }
+
+  function nearbyAtomIndexes(frac) {
+    const cart = fractionalToCartesian(frac, cell);
+    const base = cart.map((value) => Math.floor(value / tolerance));
+    const indexes = new Set();
+    for (let x = -1; x <= 1; x += 1) {
+      for (let y = -1; y <= 1; y += 1) {
+        for (let z = -1; z <= 1; z += 1) {
+          const key = [base[0] + x, base[1] + y, base[2] + z].join(',');
+          for (const index of buckets.get(key) ?? []) indexes.add(index);
+        }
+      }
+    }
+    return [...indexes].sort((a, b) => a - b);
+  }
+
+  function registerAtom(atom, index) {
+    for (let x = -1; x <= 1; x += 1) {
+      for (let y = -1; y <= 1; y += 1) {
+        for (let z = -1; z <= 1; z += 1) {
+          const cart = fractionalToCartesian(addVec(atom.frac, [x, y, z]), cell);
+          const key = bucketKey(cart);
+          const entries = buckets.get(key) ?? [];
+          entries.push(index);
+          buckets.set(key, entries);
+        }
+      }
+    }
+  }
 
   for (const site of sites) {
     const sourceFrac = site.frac ?? cartesianToFractional(site.cart, cell);
     operations.forEach((operation, operationIndex) => {
       const frac = wrapFractional(applySymmetry(operation, sourceFrac));
       const candidate = { frac };
-      const duplicate = atoms.find((atom) => atom.label === site.label
+      const nearbyAtoms = nearbyAtomIndexes(frac).map((index) => atoms[index]);
+      const duplicate = nearbyAtoms.find((atom) => atom.label === site.label
         && nearestImage(atom, candidate, cell).distance < tolerance);
       if (duplicate) return;
 
-      const overlap = atoms.find((atom) => atom.label !== site.label
+      const overlap = nearbyAtoms.find((atom) => atom.label !== site.label
         && nearestImage(atom, candidate, cell).distance < tolerance);
       if (overlap) warnings.push(`Atom sites ${overlap.label} and ${site.label} overlap after symmetry expansion.`);
 
-      atoms.push({
+      const atom = {
         id: `a${atoms.length}`,
         label: site.label,
         element: site.element,
@@ -311,15 +370,79 @@ function buildExpandedAtomsFromOperations(sites, operations, cell, warnings) {
         sourceSiteIndex: site.sourceSiteIndex,
         symmetryOperationIndex: operationIndex + 1,
         generated: false,
-      });
+      };
+      atoms.push(atom);
+      registerAtom(atom, atoms.length - 1);
     });
   }
 
   return atoms;
 }
 
-function buildExpandedAtomsWithLibrary(cifText, blockName, sites, cell, warnings) {
-  const structures = parseCifStructures(cifText);
+function atomsFromSites(sites, cell) {
+  return sites.map((site, index) => {
+    const frac = wrapFractional(site.frac ?? cartesianToFractional(site.cart, cell));
+    return {
+      id: `a${index}`,
+      label: site.label,
+      element: site.element,
+      occupancy: site.occupancy,
+      frac,
+      cart: fractionalToCartesian(frac, cell),
+      sourceSiteIndex: site.sourceSiteIndex,
+      symmetryOperationIndex: null,
+      generated: false,
+    };
+  });
+}
+
+function hallExpandedAtomCount(hallSymbol, cell, sites) {
+  if (!/^[A-Za-z0-9_+*/() ."-]+$/.test(hallSymbol)) throw new Error('Invalid Hall symbol.');
+  const rows = sites.map((site, index) => {
+    const frac = site.frac ?? cartesianToFractional(site.cart, cell);
+    return `S${index + 1} ${site.element} ${frac.join(' ')}`;
+  }).join('\n');
+  const cif = `data_multiplicity
+_cell_length_a ${cell.a}
+_cell_length_b ${cell.b}
+_cell_length_c ${cell.c}
+_cell_angle_alpha ${cell.alpha}
+_cell_angle_beta ${cell.beta}
+_cell_angle_gamma ${cell.gamma}
+_space_group_name_Hall '${hallSymbol}'
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+${rows}
+`;
+  const parsed = Object.values(parseCifStructures(cif))[0];
+  if (!parsed) throw new Error('The CIF parser did not return a structure.');
+  return parsed.length();
+}
+
+function buildExpandedAtomsWithLibrary(cifText, blockName, sites, cell, warnings, hallSymbol) {
+  if (!hallSymbol) return atomsFromSites(sites, cell);
+
+  const generalMultiplicity = hallExpandedAtomCount(hallSymbol, cell, [{
+    element: 'C',
+    frac: [0.123457, 0.234569, 0.345679],
+  }]);
+  const batchSize = Math.max(1, Math.floor(MAX_HALL_PREFLIGHT_ATOMS / generalMultiplicity));
+  let expandedAtomCount = 0;
+  for (let start = 0; start < sites.length; start += batchSize) {
+    expandedAtomCount += hallExpandedAtomCount(hallSymbol, cell, sites.slice(start, start + batchSize));
+    if (expandedAtomCount > MAX_EXPANDED_ATOMS) {
+      throw new Error(`Space-group expansion would exceed the ${MAX_EXPANDED_ATOMS}-atom limit.`);
+    }
+  }
+
+  const normalizedCifText = cifText
+    .replace(/^(\s*)_space_group_name_hall\b/gim, '$1_space_group_name_Hall')
+    .replace(/^(\s*)_symmetry_space_group_name_hall\b/gim, '$1_symmetry_space_group_name_Hall');
+  const structures = parseCifStructures(normalizedCifText);
   const parsed = structures[blockName] ?? Object.values(structures)[0];
   if (!parsed) throw new Error('The CIF parser did not return a structure.');
 
@@ -327,6 +450,7 @@ function buildExpandedAtomsWithLibrary(cifText, blockName, sites, cell, warnings
   const elements = parsed.get_chemical_symbols();
   const fractional = parsed.get_scaled_positions().map(wrapFractional);
   const occupancyByLabel = new Map(sites.map((site) => [site.label, site.occupancy]));
+  const siteIndexByLabel = new Map(sites.map((site) => [site.label, site.sourceSiteIndex]));
   warnings.push('Symmetry operations were inferred from the space-group metadata.');
 
   return fractional.map((frac, index) => ({
@@ -336,7 +460,7 @@ function buildExpandedAtomsWithLibrary(cifText, blockName, sites, cell, warnings
     occupancy: occupancyByLabel.get(labels[index]) ?? 1,
     frac,
     cart: fractionalToCartesian(frac, cell),
-    sourceSiteIndex: sites.findIndex((site) => site.label === labels[index]),
+    sourceSiteIndex: siteIndexByLabel.get(labels[index]) ?? -1,
     symmetryOperationIndex: null,
     generated: false,
   }));
@@ -345,12 +469,14 @@ function buildExpandedAtomsWithLibrary(cifText, blockName, sites, cell, warnings
 function explicitBondRows(block) {
   const label1 = loopValues(block, '_geom_bond_atom_site_label_1');
   const label2 = loopValues(block, '_geom_bond_atom_site_label_2');
+  const types = loopValues(block, '_geom_bond_type');
   const distances = loopValues(block, '_geom_bond_distance');
   const symmetry2 = loopValues(block, '_geom_bond_site_symmetry_2');
   if (!label1 || !label2) return [];
   return label1.map((value, index) => ({
     label1: String(value),
     label2: String(label2[index]),
+    type: types ? String(types[index] ?? '?').trim().toUpperCase() : null,
     distance: Number(distances?.[index]),
     symmetry2: symmetry2?.[index] === undefined ? null : String(symmetry2[index]),
   }));
@@ -412,9 +538,8 @@ function exactBondForAtom(atomA, row, atomsB, sitesByLabel, operations, cell) {
   return { atomB: best.atomB, shift, distance, score: Number.isFinite(row.distance) ? Math.abs(distance - row.distance) : 0 };
 }
 
-function buildBonds(atoms, block, cell, warnings, sites = null, operations = null) {
+function buildBonds(atoms, rows, cell, warnings, sites = null, operations = null) {
   const bondMap = new Map();
-  const rows = explicitBondRows(block);
   if (rows.length > MAX_BOND_ROWS) {
     throw new Error(`The CIF has ${rows.length} geometry-bond rows; the limit is ${MAX_BOND_ROWS}.`);
   }
@@ -422,6 +547,14 @@ function buildBonds(atoms, block, cell, warnings, sites = null, operations = nul
   for (const atom of atoms) {
     if (!byLabel.has(atom.label)) byLabel.set(atom.label, []);
     byLabel.get(atom.label).push(atom);
+  }
+
+  let candidateComparisons = 0;
+  for (const row of rows) {
+    candidateComparisons += (byLabel.get(row.label1)?.length ?? 0) * (byLabel.get(row.label2)?.length ?? 0);
+    if (candidateComparisons > MAX_BOND_CANDIDATE_COMPARISONS) {
+      throw new Error('Explicit bond matching would require too many atom comparisons.');
+    }
   }
 
   const sitesByLabel = new Map((sites ?? []).map((site) => [site.label, site]));
@@ -445,7 +578,7 @@ function buildBonds(atoms, block, cell, warnings, sites = null, operations = nul
       }
       const tolerance = Number.isFinite(row.distance) ? Math.max(0.12, row.distance * 0.06) : 0.25;
       if (best && (!Number.isFinite(row.distance) || best.score <= tolerance)) {
-        addBond(bondMap, canonicalBond(atomA, best.atomB, best.shift, 'explicit', best.distance));
+        addBond(bondMap, canonicalBond(atomA, best.atomB, best.shift, 'explicit', best.distance, row.type));
       } else {
         unmatchedRows += 1;
       }
@@ -505,6 +638,7 @@ export function rebuildDerived(structure) {
   }
 
   const offsets = new Map();
+  let hasPeriodicShiftCycle = false;
   for (const atom of structure.atoms) {
     if (offsets.has(atom.id)) continue;
     offsets.set(atom.id, [0, 0, 0]);
@@ -513,9 +647,13 @@ export function rebuildDerived(structure) {
       const currentId = queue.shift();
       const currentOffset = offsets.get(currentId);
       for (const neighbor of adjacency.get(currentId) ?? []) {
-        if (!offsets.has(neighbor.id)) {
-          offsets.set(neighbor.id, addVec(currentOffset, neighbor.shift));
+        const expectedOffset = addVec(currentOffset, neighbor.shift);
+        const existingOffset = offsets.get(neighbor.id);
+        if (!existingOffset) {
+          offsets.set(neighbor.id, expectedOffset);
           queue.push(neighbor.id);
+        } else if (existingOffset.some((value, index) => value !== expectedOffset[index])) {
+          hasPeriodicShiftCycle = true;
         }
       }
     }
@@ -537,6 +675,7 @@ export function rebuildDerived(structure) {
   structure.atomMap = atomMap;
   structure.adjacency = adjacency;
   structure.components = connectedComponents(structure);
+  structure.hasPeriodicShiftCycle = hasPeriodicShiftCycle;
   return structure;
 }
 
@@ -608,6 +747,7 @@ export function parseCrystal(cifText, sourceName = 'structure.cif') {
     beta: cleanNumber(firstValue(block, '_cell_angle_beta'), '_cell_angle_beta'),
     gamma: cleanNumber(firstValue(block, '_cell_angle_gamma'), '_cell_angle_gamma'),
   };
+  validateCellParameters(cell);
   cell.matrix = cellMatrix(cell);
   cell.inverse = invertMatrix([
     [cell.matrix[0][0], cell.matrix[1][0], cell.matrix[2][0]],
@@ -618,6 +758,28 @@ export function parseCrystal(cifText, sourceName = 'structure.cif') {
   const sites = extractAtomSites(block);
   const warnings = [];
   const operationTexts = loopValues(block, '_space_group_symop_operation_xyz', '_symmetry_equiv_pos_as_xyz');
+  const hallSymbolValue = firstValue(block, '_space_group_name_hall', '_symmetry_space_group_name_hall');
+  const hallSymbol = hallSymbolValue === undefined ? null : String(hallSymbolValue).trim();
+  const spaceGroupNameTags = ['_space_group_name_h-m_alt', '_symmetry_space_group_name_h-m'];
+  const spaceGroupNumberTags = ['_space_group_it_number', '_symmetry_int_tables_number'];
+  const spaceGroupNames = spaceGroupNameTags
+    .filter((tag) => block[tag])
+    .flatMap((tag) => {
+      const values = itemValues(block[tag]);
+      return values?.length ? values : [undefined];
+    });
+  const spaceGroupNumbers = spaceGroupNumberTags
+    .filter((tag) => block[tag])
+    .flatMap((tag) => {
+      const values = itemValues(block[tag]);
+      return values?.length ? values : [undefined];
+    });
+  const knownSpaceGroupNames = spaceGroupNames.filter((value) => value !== undefined && value !== null && !['.', '?'].includes(String(value).trim()));
+  const knownSpaceGroupNumbers = spaceGroupNumbers.filter((value) => value !== undefined && value !== null && !['.', '?'].includes(String(value).trim()));
+  const hasP1Metadata = knownSpaceGroupNames.length + knownSpaceGroupNumbers.length > 0;
+  const isP1 = hasP1Metadata
+    && knownSpaceGroupNames.every((value) => String(value).replace(/[\s_]+/g, '').toUpperCase() === 'P1')
+    && knownSpaceGroupNumbers.every((value) => Number(value) === 1);
   let atoms;
   let operations = null;
   if (operationTexts?.length) {
@@ -630,17 +792,24 @@ export function parseCrystal(cifText, sourceName = 'structure.cif') {
     operations = operationTexts.map(parseSymmetryOperation);
     atoms = buildExpandedAtomsFromOperations(sites, operations, cell, warnings);
   } else {
-    atoms = buildExpandedAtomsWithLibrary(cifText, blockName, sites, cell, warnings);
+    if (!hallSymbol && !isP1) {
+      throw new Error('Explicit symmetry operations or a Hall symbol are required for non-P1 structures.');
+    }
+    atoms = buildExpandedAtomsWithLibrary(cifText, blockName, sites, cell, warnings, hallSymbol);
   }
   if (atoms.length > MAX_EXPANDED_ATOMS) {
     throw new Error(`The expanded structure has ${atoms.length} atoms; the limit is ${MAX_EXPANDED_ATOMS}.`);
   }
 
+  const bondRows = explicitBondRows(block);
   const editErrors = [];
   if (sites.some((site) => !Number.isFinite(site.occupancy) || Math.abs(site.occupancy - 1) > 1e-6)) {
     editErrors.push('Partial occupancy is not supported for editing.');
   }
   if (detectDisorder(block)) editErrors.push('Disordered atom sites are not supported for editing.');
+  if (bondRows.some((row) => row.type !== null && row.type !== 'S')) {
+    editErrors.push('Non-single or unknown explicit bond types are not supported for editing.');
+  }
   const unsupported = [...new Set(atoms.map((atom) => atom.element).filter((element) => !SUPPORTED_ELEMENTS.has(element)))];
   if (unsupported.length) editErrors.push(`Unsupported elements: ${unsupported.join(', ')}.`);
 
@@ -663,21 +832,15 @@ export function parseCrystal(cifText, sourceName = 'structure.cif') {
     warnings,
     editErrors,
   };
-  structure.bonds = buildBonds(atoms, block, cell, warnings, sites, operations);
+  structure.bonds = buildBonds(atoms, bondRows, cell, warnings, sites, operations);
   if (!structure.bonds.length && atoms.length > MAX_INFERENCE_ATOMS) {
     editErrors.push('No explicit bonds were available, and this structure is too large for browser-side bond inference.');
   }
-  const pairCounts = new Map();
-  let hasPeriodicSelfBond = false;
-  for (const bond of structure.bonds) {
-    const key = [bond.a, bond.b].sort().join('|');
-    pairCounts.set(key, (pairCounts.get(key) ?? 0) + 1);
-    if (bond.a === bond.b && bond.shift.some((value) => value !== 0)) hasPeriodicSelfBond = true;
-  }
-  if (hasPeriodicSelfBond || [...pairCounts.values()].some((count) => count > 1)) {
+  rebuildDerived(structure);
+  if (structure.hasPeriodicShiftCycle) {
     editErrors.push('Periodic polymeric connectivity is not supported for branch editing.');
   }
-  return rebuildDerived(structure);
+  return structure;
 }
 
 export function vectorBetween(structure, fromId, toId) {

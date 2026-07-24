@@ -98,21 +98,20 @@ export function writeP1Cif(structure) {
   }
 
   if (structure.bonds.length) {
-    lines.push(
-      '',
-      'loop_',
+    const includeBondTypes = structure.bonds.every((bond) => bond.type !== null && bond.type !== undefined);
+    const headers = [
       '_geom_bond_atom_site_label_1',
       '_geom_bond_atom_site_label_2',
-      '_geom_bond_distance',
-      '_geom_bond_site_symmetry_2',
-    );
+    ];
+    if (includeBondTypes) headers.push('_geom_bond_type');
+    headers.push('_geom_bond_distance', '_geom_bond_site_symmetry_2');
+    lines.push('', 'loop_', ...headers);
+
     for (const bond of structure.bonds) {
-      lines.push([
-        labels.get(bond.a),
-        labels.get(bond.b),
-        bond.distance.toFixed(4),
-        symmetryCode(bond.shift),
-      ].join(' '));
+      const values = [labels.get(bond.a), labels.get(bond.b)];
+      if (includeBondTypes) values.push(bond.type ?? '.');
+      values.push(bond.distance.toFixed(4), symmetryCode(bond.shift));
+      lines.push(values.join(' '));
     }
   }
 

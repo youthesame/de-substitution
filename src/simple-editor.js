@@ -40,6 +40,7 @@ function canonicalHydrogenBond(retainedAtom, hydrogenAtom, shift, distance) {
       shift,
       distance,
       source: 'generated',
+      type: 'S',
     };
   }
   const reverseShift = shift.map((value) => -value);
@@ -50,6 +51,7 @@ function canonicalHydrogenBond(retainedAtom, hydrogenAtom, shift, distance) {
     shift: reverseShift,
     distance,
     source: 'generated',
+    type: 'S',
   };
 }
 
