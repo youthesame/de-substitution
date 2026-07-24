@@ -43,7 +43,11 @@ const state = {
   nextHydrogenNumber: 1,
   paintMode: null,
   paintLastPoint: null,
+  paintStartAtomId: null,
   paintedAtomIds: new Set(),
+  pointerDownAtomId: null,
+  pointerDownPoint: null,
+  pointerMoved: false,
   selectionGestureCount: 0,
   selectionCoachDismissed: false,
   loadToken: 0,
@@ -271,15 +275,40 @@ function updateSelectionUi() {
 function paintAtom(atomId) {
   if (!state.paintMode || state.paintedAtomIds.has(atomId)) return;
   state.paintedAtomIds.add(atomId);
-  if (state.paintMode === 'add') state.selection.add(atomId);
-  else state.selection.delete(atomId);
+  state.selection.add(atomId);
   updateSelectionUi();
 }
 
-function endPaintSelection() {
+function resetPointerGesture() {
   state.paintMode = null;
   state.paintLastPoint = null;
+  state.paintStartAtomId = null;
   state.paintedAtomIds.clear();
+  state.pointerDownAtomId = null;
+  state.pointerDownPoint = null;
+  state.pointerMoved = false;
+}
+
+function finishPointerGesture() {
+  if (state.paintMode) {
+    if (!state.pointerMoved && state.paintStartAtomId) {
+      state.selection.delete(state.paintStartAtomId);
+      updateSelectionUi();
+    }
+    recordSelectionGesture();
+    resetPointerGesture();
+    return;
+  }
+
+  const clickedAtomId = !state.pointerMoved ? state.pointerDownAtomId : null;
+  resetPointerGesture();
+  if (!clickedAtomId) return;
+  window.setTimeout(() => {
+    if (!state.current?.atomMap.has(clickedAtomId)) return;
+    state.selection.add(clickedAtomId);
+    recordSelectionGesture();
+    updateSelectionUi();
+  }, 0);
 }
 
 function render(fitViewer) {
@@ -301,7 +330,8 @@ elements.viewer.addEventListener('mousemove', (event) => {
   const point = { x: event.clientX, y: event.clientY };
   const atomId = viewer.hitTest(point.x, point.y);
   elements.viewer.classList.toggle('atom-hover', Boolean(atomId));
-  if (!state.paintMode) return;
+
+  if (!state.paintMode || !state.pointerMoved) return;
 
   const start = state.paintLastPoint ?? point;
   for (const id of viewer.atomsAlongSegment(start, point)) paintAtom(id);
@@ -310,13 +340,18 @@ elements.viewer.addEventListener('mousemove', (event) => {
 
 elements.viewer.addEventListener('mousedown', (event) => {
   if (event.button !== 0 || !state.current) return;
-  const atomId = viewer.hitTest(event.clientX, event.clientY);
-  if (!atomId) return;
-  recordSelectionGesture();
-  state.paintMode = state.selection.has(atomId) ? 'remove' : 'add';
-  state.paintLastPoint = { x: event.clientX, y: event.clientY };
+  const point = { x: event.clientX, y: event.clientY };
+  const atomId = viewer.hitTest(point.x, point.y);
+  state.pointerDownAtomId = atomId;
+  state.pointerDownPoint = point;
+  state.pointerMoved = false;
+
+  if (!atomId || !state.selection.has(atomId)) return;
+  state.paintMode = 'add';
+  state.paintStartAtomId = atomId;
+  state.paintLastPoint = point;
   state.paintedAtomIds.clear();
-  paintAtom(atomId);
+  state.paintedAtomIds.add(atomId);
   event.preventDefault();
   event.stopImmediatePropagation();
 }, { capture: true });
@@ -324,8 +359,18 @@ elements.viewer.addEventListener('mouseleave', () => {
   elements.viewer.classList.remove('atom-hover');
   if (state.paintMode) state.paintLastPoint = null;
 });
-document.addEventListener('mouseup', endPaintSelection, { capture: true });
-window.addEventListener('blur', endPaintSelection);
+document.addEventListener('mousemove', (event) => {
+  if (!state.pointerDownPoint) return;
+  const distance = Math.hypot(
+    event.clientX - state.pointerDownPoint.x,
+    event.clientY - state.pointerDownPoint.y,
+  );
+  if (distance > 4) state.pointerMoved = true;
+}, { capture: true });
+document.addEventListener('mouseup', (event) => {
+  if (event.button === 0) finishPointerGesture();
+}, { capture: true });
+window.addEventListener('blur', resetPointerGesture);
 
 elements.openButton.addEventListener('click', () => elements.fileInput.click());
 elements.emptyOpenButton.addEventListener('click', () => elements.fileInput.click());
